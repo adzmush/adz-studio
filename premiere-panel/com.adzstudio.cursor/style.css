@@ -1,0 +1,31 @@
+:root { --bg:#1d1d1f; --card:#262629; --raised:#303035; --text:#f2f2f4; --dim:#a0a0a8; --pink:#ff3d9a; --orange:#ff8b42; --red:#ff6b81; }
+* { box-sizing: border-box; }
+body { margin:0; padding:12px; background:var(--bg); color:var(--text); font:12px -apple-system, "Helvetica Neue", sans-serif; }
+header { display:flex; align-items:center; gap:10px; margin-bottom:12px; }
+.logo { width:28px; height:28px; border-radius:8px; background:linear-gradient(135deg,#ffb400,#ff8b42,#ff33a5); }
+.title { font-weight:700; font-size:14px; }
+.sub, .hint, .foot { color:var(--dim); }
+.hint { margin:4px 0 10px; line-height:1.4; }
+.foot { font-size:11px; line-height:1.4; margin:8px 2px; }
+.card { background:var(--card); border:1px solid rgba(255,255,255,.07); border-radius:12px; padding:12px; margin-bottom:10px; }
+.label { font-size:11px; font-weight:700; letter-spacing:.6px; text-transform:uppercase; color:var(--dim); }
+.label-row { display:flex; justify-content:space-between; align-items:center; }
+button { font:inherit; font-weight:600; color:var(--text); background:var(--raised); border:1px solid rgba(255,255,255,.08); border-radius:9px; padding:8px 10px; cursor:pointer; width:100%; }
+button:hover { background:#3a3a40; }
+button:disabled { opacity:.45; cursor:default; }
+button.primary { background:linear-gradient(90deg,var(--orange),var(--pink)); border:none; padding:10px; font-size:13px; }
+button.danger { color:var(--red); }
+button.small { width:auto; padding:4px 10px; font-size:11px; }
+.row { display:flex; gap:8px; margin-top:8px; }
+.progress { height:6px; background:var(--raised); border-radius:3px; margin-top:10px; overflow:hidden; }
+#bar { height:100%; width:0; background:linear-gradient(90deg,var(--orange),var(--pink)); transition:width .2s; }
+.hidden { display:none; }
+.status { margin-top:8px; line-height:1.45; white-space:pre-wrap; }
+.status.err { color:var(--red); }
+.list { display:flex; flex-direction:column; gap:8px; max-height:340px; overflow:auto; }
+.item { display:flex; gap:8px; align-items:center; background:var(--raised); border-radius:9px; padding:6px; }
+.item img { width:72px; height:41px; object-fit:cover; border-radius:5px; background:#111; }
+.item .meta { flex:1; min-width:0; }
+.item .name { font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.item .dur { color:var(--dim); font-size:11px; }
+.item button { width:auto; padding:5px 9px; font-size:11px; }

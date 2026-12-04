@@ -1,0 +1,41 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Adz Studio Cursor</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <div class="logo"></div>
+    <div>
+      <div class="title">Adz Studio Cursor</div>
+      <div class="sub">Smooth mouse pointer across your cuts</div>
+    </div>
+  </header>
+
+  <section class="card">
+    <div class="label">Cursor layer</div>
+    <p class="hint">Cut your Adz Studio recordings here as usual. Then add the pointer: it follows the real mouse and glides across every cut instead of jumping. Blur boxes you set in Adz Studio's Blur tab are added too.</p>
+    <button id="add" class="primary">Add / Update cursor &amp; blur</button>
+    <div class="row">
+      <button id="check">Check timeline</button>
+      <button id="remove" class="danger">Remove layers</button>
+    </div>
+    <div id="progress" class="progress hidden"><div id="bar"></div></div>
+    <div id="status" class="status"></div>
+  </section>
+
+  <section class="card">
+    <div class="label-row">
+      <div class="label">Your Adz Studio recordings</div>
+      <button id="refresh" class="small">Refresh</button>
+    </div>
+    <p class="hint">Import a recording (it has no pointer drawn in, so the cursor layer can add it).</p>
+    <div id="list" class="list"></div>
+  </section>
+
+  <p class="foot">Cursor style, colour and size come from the recording's Cursor tab in Adz Studio, and blur boxes from its Blur tab. Change them there, then click Add / Update again.</p>
+  <script src="main.js"></script>
+</body>
+</html>

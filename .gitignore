@@ -1,0 +1,12 @@
+# Built files
+.build/
+*.app/
+*.zip
+.DS_Store
+
+# Recordings and private test material never go online
+*.adzstudio/
+devtest/
+devtools/
+*.mov
+*.mp4
