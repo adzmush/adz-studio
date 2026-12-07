@@ -70,6 +70,20 @@ enum Main {
                 } catch { print("FAILED \(error.localizedDescription)"); exit(1) }
             }
             RunLoop.main.run()
+        } else if let i = args.firstIndex(of: "--transcribe"), args.count > i + 3 {
+            // Testing aid: --transcribe <video> <out.txt> <language>
+            let movie = URL(fileURLWithPath: args[i + 1]), out = URL(fileURLWithPath: args[i + 2]), lang = args[i + 3]
+            Task.detached {
+                var text = ""
+                do {
+                    for c in try await CaptionMaker.make(asset: AVURLAsset(url: movie), language: lang, progress: { _ in }) {
+                        text += String(format: "%5.1f  ", c.start) + c.text + "\n"
+                    }
+                } catch { text = "FAILED \(error.localizedDescription)" }
+                try? text.write(to: out, atomically: true, encoding: .utf8)
+                exit(0)
+            }
+            RunLoop.main.run()
         } else if let i = args.firstIndex(of: "--classify-cursors"), args.count > i + 1 {
             // Testing aid: says which shape (arrow, hand, text) each recorded pointer picture is.
             _ = NSApplication.shared

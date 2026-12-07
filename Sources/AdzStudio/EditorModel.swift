@@ -586,6 +586,59 @@ final class EditorModel: ObservableObject {
     }
 
     /// Brings back everything that was removed.
+    // MARK: Joining slices
+
+    /// Whether the cut before slice `i` (in the finished video's order) can be taken away.
+    /// The edges of an added video always stay.
+    func canJoin(_ i: Int) -> Bool {
+        let l = edit.layout
+        guard i > 0, i < l.count else { return false }
+        let a = l[i - 1].piece.end, b = l[i].piece.start
+        return !edit.clipRanges.contains { r in
+            [r.start, r.end].contains { $0 > a - 0.011 && $0 < b + 0.011 }
+        }
+    }
+
+    private func joinWithoutUndo(_ i: Int) {
+        let l = edit.layout
+        let a = l[i - 1].piece, b = l[i].piece
+        // A removed stretch between them comes back, so the two become one piece again.
+        if b.start - a.end > 0.005 { edit.removeCut(from: a.end, to: b.start) }
+        edit.splits.removeAll { $0 > a.end - 0.011 && $0 < b.start + 0.011 }
+        // One piece plays at one speed: the earlier slice's.
+        if abs(a.speed - b.speed) > 0.001 { edit.setSpeed(a.speed, from: a.start, to: b.end) }
+    }
+
+    /// Takes away the cut before slice `i`, joining it to the slice before (⌘Z brings the cut back).
+    func join(_ i: Int) {
+        guard canJoin(i) else { return }
+        pushUndo()
+        joinWithoutUndo(i)
+        selectedPiece = nil
+    }
+
+    /// Joins the selected slice to the one before it (or after it).
+    func joinSelected(withNext next: Bool) {
+        guard let p = selectedPiece, let i = edit.layout.firstIndex(where: { $0.piece == p }) else { return }
+        join(next ? i + 1 : i)
+    }
+
+    var selectedIndex: Int? { selectedPiece.flatMap { p in edit.layout.firstIndex { $0.piece == p } } }
+
+    var canJoinAny: Bool { edit.layout.indices.contains { canJoin($0) } }
+
+    /// Takes away every cut, in one step. The edges of added videos stay.
+    func joinAll() {
+        guard canJoinAny else { return }
+        pushUndo()
+        var i = edit.layout.count - 1
+        while i > 0 {
+            if canJoin(i) { joinWithoutUndo(i) }
+            i = min(i - 1, edit.layout.count - 1)
+        }
+        selectedPiece = nil
+    }
+
     func restoreRemovedParts() {
         guard edit.hasRemovedParts else { return }
         pushUndo()

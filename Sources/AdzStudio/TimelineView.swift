@@ -84,8 +84,7 @@ struct TimelineView: View {
                         CameraTrack(model: model, playhead: model.playhead, scale: scale)
                             .offset(y: cameraRowY)
                     }
-                    CutMarkers(layout: model.edit.layout, scale: scale, height: timelineHeight(model.hasCamera))
-                        .allowsHitTesting(false)
+                    CutMarkers(model: model, scale: scale, height: timelineHeight(model.hasCamera))
                     PlayheadView(playhead: model.playhead, scale: scale, cutMode: model.cutMode, height: timelineHeight(model.hasCamera))
                         .allowsHitTesting(false)
                     PlaybackFollower(
@@ -259,21 +258,30 @@ struct PlayheadView: View {
     }
 }
 
-/// A small scissors pin above every place the clip has been cut.
+/// A small scissors pin above every place the clip has been cut. Click one to take that cut away.
 struct CutMarkers: View {
-    let layout: [SliceLayout]
+    @ObservedObject var model: EditorModel
     let scale: TimelineScale
     var height: CGFloat = baseTimelineHeight
+    @Local private var hovered: Int?
 
     var body: some View {
+        let layout = model.edit.layout
         ZStack(alignment: .topLeading) {
-            ForEach(layout.dropFirst()) { slice in
-                Image(systemName: "scissors")
-                    .font(.system(size: 8, weight: .bold))
-                    .foregroundStyle(.black)
-                    .frame(width: 16, height: 16)
-                    .background(Circle().fill(Color(hex: 0xF5A623)))
-                    .offset(x: scale.xOut(slice.outStart) - 8, y: 6)
+            ForEach(Array(layout.enumerated()).dropFirst(), id: \.element.id) { i, slice in
+                let joinable = model.canJoin(i)
+                let hot = joinable && hovered == i
+                Image(systemName: hot ? "xmark" : "scissors")
+                    .font(.system(size: hot ? 9 : 8, weight: .bold))
+                    .foregroundStyle(hot ? Color.white : Color.black)
+                    .frame(width: 18, height: 18)
+                    .background(Circle().fill(hot ? cutColor : Color(hex: 0xF5A623)))
+                    .scaleEffect(hot ? 1.15 : 1)
+                    .contentShape(Circle().inset(by: -4))
+                    .onHover { hovered = $0 ? i : (hovered == i ? nil : hovered) }
+                    .onTapGesture { if joinable { model.join(i) } }
+                    .help(joinable ? "Remove this cut (join the two slices)" : "The edge of an added clip")
+                    .offset(x: scale.xOut(slice.outStart) - 9, y: 5)
             }
         }
         .frame(width: scale.width, height: height, alignment: .topLeading)

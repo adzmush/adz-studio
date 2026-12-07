@@ -796,6 +796,25 @@ struct InspectorView: View {
                 }
                 .disabled(!model.canRemoveSelectedPiece)
             }
+            section("Cuts") {
+                note("Takes a cut away and joins the slices back into one. You can also click a scissors pin on the timeline.")
+                let i = model.selectedIndex ?? 0
+                HStack(spacing: 8) {
+                    Button { model.joinSelected(withNext: false) } label: {
+                        Label("Join left", systemImage: "arrow.left.to.line").frame(maxWidth: .infinity)
+                    }
+                    .disabled(!model.canJoin(i))
+                    Button { model.joinSelected(withNext: true) } label: {
+                        Label("Join right", systemImage: "arrow.right.to.line").frame(maxWidth: .infinity)
+                    }
+                    .disabled(!model.canJoin(i + 1))
+                }
+                .lineLimit(1)
+                Button { model.joinAll() } label: {
+                    Label("Remove all cuts", systemImage: "scissors.badge.ellipsis").frame(maxWidth: .infinity)
+                }
+                .disabled(!model.canJoinAny)
+            }
         }
         .padding(14)
     }
@@ -896,7 +915,7 @@ struct InspectorView: View {
     }
 
     enum BackgroundTab: String, CaseIterable, Identifiable {
-        case wallpaper = "Wallpaper", gradient = "Gradient", color = "Color", image = "Image"
+        case wallpaper = "Wallpaper", gradient = "Gradient", color = "Color", image = "My images"
         var id: String { rawValue }
     }
 
@@ -979,6 +998,17 @@ struct InspectorView: View {
         VStack(alignment: .leading, spacing: 14) {
             section("Background") {
                 PillSegments(items: BackgroundTab.allCases, selection: backgroundTabBinding) { $0.rawValue }
+                // Your own picture as the background, from any tab.
+                Button {
+                    if let url = BackgroundLibrary.chooseAndAdd() {
+                        uploads = BackgroundLibrary.uploads()
+                        bgTab = .image
+                        useImage(url)
+                    }
+                } label: {
+                    Label("Upload background…", systemImage: "photo.badge.plus").frame(maxWidth: .infinity)
+                }
+                .help("Use your own picture (JPG, PNG, HEIC…) behind the video")
 
                 switch backgroundTabBinding.wrappedValue {
                 case .wallpaper:
@@ -1014,16 +1044,10 @@ struct InspectorView: View {
                         ColorPicker("", selection: solidColor, supportsOpacity: false).labelsHidden()
                     }
                 case .image:
-                    Button {
-                        if let url = BackgroundLibrary.chooseAndAdd() {
-                            uploads = BackgroundLibrary.uploads()
-                            useImage(url)
-                        }
-                    } label: {
-                        Label("Upload image…", systemImage: "photo.badge.plus").frame(maxWidth: .infinity)
-                    }
                     if uploads.isEmpty {
                         note("Pictures you upload are kept here so you can reuse them. Right-click one to remove it.")
+                    } else {
+                        note("Your uploaded pictures. Right-click one to remove it.")
                     }
                     imageGrid(uploads, deletable: true)
                 }
