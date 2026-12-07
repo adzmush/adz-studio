@@ -233,6 +233,20 @@ struct EditorView: View {
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 8))
                 .shadow(color: .black.opacity(0.5), radius: 20, y: 8)
+                // Short notices ("Removed 3 pauses…", "Clip added…") float over the bottom of the video.
+                .overlay(alignment: .bottom) {
+                    if let msg = model.pauseMessage {
+                        Label(msg, systemImage: "checkmark.circle.fill")
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 8)
+                            .background(Capsule().fill(Color.black.opacity(0.72)))
+                            .overlay(Capsule().strokeBorder(Color.white.opacity(0.12)))
+                            .padding(.bottom, 14)
+                            .transition(.opacity)
+                            .allowsHitTesting(false)
+                    }
+                }
                 .padding(.horizontal, 24)
                 .padding(.bottom, 16)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -315,9 +329,6 @@ struct EditorView: View {
                 }
                 .buttonStyle(.plain)
                 .help("Cuts out stretches where you don't speak and nothing on screen moves (⌘Z to undo). Click again to stop.")
-                if let msg = model.pauseMessage {
-                    Text(msg).font(.system(size: 12)).foregroundStyle(Theme.dim).lineLimit(1)
-                }
 
                 if model.cutMode {
                     Text("Click the clip to cut it. Click the scissors again (or press Esc) when done.")
