@@ -53,7 +53,7 @@ cat > "$APP/Contents/Info.plist" <<'EOF'
   <key>NSHighResolutionCapable</key><true/>
   <key>NSPrincipalClass</key><string>NSApplication</string>
   <key>NSCameraUsageDescription</key><string>Adz Studio records your camera when you switch on “Record camera”.</string>
-  <key>NSMicrophoneUsageDescription</key><string>Adz Studio records your microphone when you switch on “Record microphone” or record a voice-over.</string>
+  <key>NSMicrophoneUsageDescription</key><string>Adz Studio records your microphone when you switch on “Record microphone”.</string>
   <key>NSSpeechRecognitionUsageDescription</key><string>Adz Studio turns what you say in a recording into captions when you click “Make captions”.</string>
 </dict>
 </plist>

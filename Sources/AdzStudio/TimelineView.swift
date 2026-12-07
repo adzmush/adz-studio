@@ -1,7 +1,7 @@
 import SwiftUI
 
 private let timelineSpace = "timeline"
-private let baseTimelineHeight: CGFloat = 274
+private let baseTimelineHeight: CGFloat = 230
 /// Taller when the recording has a camera (it gets its own row).
 private func timelineHeight(_ camera: Bool) -> CGFloat { camera ? baseTimelineHeight + 44 : baseTimelineHeight }
 /// Row sizes: the clip row and the zoom row (taller than before so they are easier to grab).
@@ -11,10 +11,7 @@ private let blurRowY: CGFloat = 142, blurRowH: CGFloat = 40
 private let blurColor = Color(hex: 0x4B4F63), blurColorLight = Color(hex: 0x6B7090)
 private let notesRowY: CGFloat = 186, notesRowH: CGFloat = 40
 private let notesColor = Color(hex: 0x2F6FE0), notesColorLight = Color(hex: 0x4C8DFF)
-private let soundRowY: CGFloat = 230, soundRowH: CGFloat = 40
-private let soundColor = Color(hex: 0x3F9142), soundColorLight = Color(hex: 0x5DB761)
-private let voiceColor = Color(hex: 0xB0477C), voiceColorLight = Color(hex: 0xD2649B)
-private let cameraRowY: CGFloat = 274, cameraRowH: CGFloat = 40
+private let cameraRowY: CGFloat = 230, cameraRowH: CGFloat = 40
 private let cameraColor = Color(hex: 0x2B8F8A), cameraColorLight = Color(hex: 0x37B3A9)
 private let cutColor = Color(hex: 0xFF4D6D)
 private let hoverColor = Color(hex: 0xFFB020)
@@ -65,7 +62,6 @@ struct TimelineView: View {
                                 model.selectedBlur = nil
                                 model.selectedCameraPart = nil
                                 model.selectedNote = nil
-                                model.selectedSound = nil
                             })
                     RulerView(duration: scale.total)
                         .frame(height: 22)
@@ -78,8 +74,6 @@ struct TimelineView: View {
                         .offset(y: blurRowY)
                     NotesTrack(model: model, playhead: model.playhead, scale: scale)
                         .offset(y: notesRowY)
-                    SoundTrack(model: model, playhead: model.playhead, scale: scale)
-                        .offset(y: soundRowY)
                     if model.hasCamera {
                         CameraTrack(model: model, playhead: model.playhead, scale: scale)
                             .offset(y: cameraRowY)
@@ -92,7 +86,7 @@ struct TimelineView: View {
                 }
                 .frame(width: scale.width, height: timelineHeight(model.hasCamera), alignment: .topLeading)
                 .coordinateSpace(name: timelineSpace)
-                // Drop a video, a recording or a sound where it should go.
+                // Drop a video or a recording where it should go.
                 .dropDestination(for: URL.self) { urls, at in
                     model.add(files: urls, at: scale.source(at.x))
                     return true
@@ -124,7 +118,6 @@ struct TimelineView: View {
                             : (zoomRowY...(zoomRowY + zoomRowH)).contains(p.y) ? .zoom
                             : (blurRowY...(blurRowY + blurRowH)).contains(p.y) ? .blur
                             : (notesRowY...(notesRowY + notesRowH)).contains(p.y) ? .notes
-                            : (soundRowY...(soundRowY + soundRowH)).contains(p.y) ? .sound
                             : (model.hasCamera && (cameraRowY...(cameraRowY + cameraRowH)).contains(p.y)) ? .camera : .none
                         model.hover(scale.source(p.x), row: row)
                     case .ended:
@@ -1136,146 +1129,3 @@ struct NoteBlock: View {
     }
 }
 
-/// Music and voice-overs: one block per sound. Drag a block to move it, its edges to shorten it.
-struct SoundTrack: View {
-    @ObservedObject var model: EditorModel
-    @ObservedObject var playhead: PlayheadState
-    let scale: TimelineScale
-
-    private var lanes: (lane: [UUID: Int], count: Int) {
-        var ends: [Double] = []
-        var lane: [UUID: Int] = [:]
-        let placed = model.edit.sounds.map { ($0, model.edit.outputTime(forSource: $0.start)) }.sorted { $0.1 < $1.1 }
-        for (s, at) in placed {
-            if let free = ends.firstIndex(where: { $0 <= at + 0.001 }) {
-                lane[s.id] = free
-                ends[free] = at + s.length
-            } else {
-                lane[s.id] = ends.count
-                ends.append(at + s.length)
-            }
-        }
-        return (lane, max(ends.count, 1))
-    }
-
-    var body: some View {
-        let l = lanes
-        ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: 9)
-                .fill(Theme.raised)
-                .frame(width: scale.width, height: soundRowH)
-                .overlay {
-                    if model.edit.sounds.isEmpty {
-                        Label("Click to add music or your voice, or drop a sound here", systemImage: "music.note")
-                            .font(.system(size: 12))
-                            .foregroundStyle(playhead.hoverRow == .sound ? Color.white : Theme.dim)
-                    }
-                }
-                .contentShape(Rectangle())
-                .onTapGesture { p in
-                    model.selectedPiece = nil
-                    model.selectedZoom = nil
-                    model.selectedSound = nil
-                    model.seek(to: scale.source(p.x))
-                    model.inspectorTab = .sound
-                }
-            ForEach(model.edit.sounds) { s in
-                SoundBlock(model: model, sound: s, scale: scale, lane: l.lane[s.id] ?? 0, lanes: l.count)
-            }
-        }
-        .frame(width: scale.width, height: soundRowH, alignment: .topLeading)
-        .clipped()
-    }
-}
-
-struct SoundBlock: View {
-    @ObservedObject var model: EditorModel
-    let sound: SoundClip
-    let scale: TimelineScale
-    let lane: Int
-    let lanes: Int
-    /// While dragging, only the block moves; the sound itself is rebuilt once, at the end.
-    @Local private var drag: (part: Part, by: Double)?
-
-    private enum Part { case all, left, right }
-
-    /// Where the block is (seconds of the finished video), including a drag in progress.
-    private func placed() -> (at: Double, offset: Double, length: Double) {
-        var at = model.edit.outputTime(forSource: sound.start), offset = sound.offset, length = sound.length
-        guard let d = drag else { return (at, offset, length) }
-        switch d.part {
-        case .all: at = min(max(at + d.by, 0), max(scale.total - 0.3, 0))
-        case .left:
-            let by = min(max(d.by, -min(offset, at)), length - 0.3)
-            at += by; offset += by; length -= by
-        case .right:
-            // A long sound is cut off by the end of the video, so shorten it from what you see.
-            let shown = min(length, scale.total - at)
-            length = min(max(shown + d.by, 0.3), sound.fileLength - offset)
-        }
-        return (at, offset, length)
-    }
-
-    var body: some View {
-        let p = placed()
-        let x0 = scale.xOut(p.at), w = max(scale.xOut(min(p.at + p.length, scale.total)) - x0, 14)
-        let selected = model.selectedSound == sound.id
-        let laneH = (soundRowH - 4) / CGFloat(lanes)
-        ZStack {
-            RoundedRectangle(cornerRadius: 7)
-                .fill(LinearGradient(colors: sound.isVoice ? [voiceColorLight, voiceColor] : [soundColorLight, soundColor],
-                                     startPoint: .top, endPoint: .bottom))
-            RoundedRectangle(cornerRadius: 7)
-                .strokeBorder(selected ? Color.white : Color.white.opacity(0.2), lineWidth: selected ? 2 : 1)
-            if w > 50, laneH >= 12 {
-                HStack(spacing: 4) {
-                    Image(systemName: sound.isVoice ? "mic.fill" : "music.note")
-                    Text(sound.name).lineLimit(1)
-                }
-                .font(.system(size: laneH >= 18 ? 11 : 9, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.95))
-                .padding(.horizontal, 12)
-                .allowsHitTesting(false)
-            }
-            HStack(spacing: 0) {
-                edge(laneH).gesture(gesture(.left))
-                Spacer(minLength: 0)
-                edge(laneH).gesture(gesture(.right))
-            }
-        }
-        .frame(width: w, height: laneH - (lanes > 1 ? 2 : 0))
-        .contentShape(Rectangle())
-        .gesture(gesture(.all))
-        .offset(x: x0, y: 2 + laneH * CGFloat(lane))
-        .help(sound.name)
-    }
-
-    private func gesture(_ part: Part) -> some Gesture {
-        DragGesture(minimumDistance: 0, coordinateSpace: .named(timelineSpace))
-            .onChanged { v in
-                if model.selectedSound != sound.id || model.inspectorTab != .sound { model.select(sound: sound.id) }
-                if abs(v.translation.width) > 2 || drag != nil {
-                    drag = (part, Double(v.translation.width / scale.width) * scale.total)
-                }
-            }
-            .onEnded { _ in
-                guard drag != nil else { return }
-                let p = placed()
-                drag = nil
-                model.beginChange()
-                model.updateSound(sound.id) {
-                    if part != .right { $0.start = model.edit.sourceTime(forOutput: p.at) }
-                    $0.offset = p.offset
-                    $0.length = p.length
-                }
-            }
-    }
-
-    private func edge(_ height: CGFloat) -> some View {
-        Capsule()
-            .fill(.white.opacity(0.8))
-            .frame(width: 3, height: max(min(16, height - 8), 4))
-            .frame(width: 12, height: height)
-            .contentShape(Rectangle())
-    }
-}

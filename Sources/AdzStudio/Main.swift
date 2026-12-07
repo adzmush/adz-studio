@@ -49,7 +49,7 @@ enum Main {
         } else if let i = args.firstIndex(of: "--export"), args.count > i + 2 {
             ExportCLI.run(args: args, at: i)
         } else if let i = args.firstIndex(of: "--add-clip"), args.count > i + 3 {
-            // Testing aid: --add-clip <project> <video, sound or other project> <seconds>
+            // Testing aid: --add-clip <project> <video or other project> <seconds>
             let dir = URL(fileURLWithPath: args[i + 1]), file = URL(fileURLWithPath: args[i + 2]), at = Double(args[i + 3]) ?? 0
             _ = NSApplication.shared
             Task { @MainActor in
@@ -58,9 +58,7 @@ enum Main {
                     let media = try await ProjectMedia.load(dir: dir, edit: edit)
                     edit.duration = media.rec.duration
                     edit.trimEnd = edit.duration
-                    if ["mp3", "m4a", "wav", "aiff"].contains(file.pathExtension) {
-                        edit.sounds.append(try await ClipImporter.addSound(file, to: dir, at: at))
-                    } else {
+                    do {
                         let a = try await ClipImporter.add(file, to: dir, source: CGSize(width: media.rec.sourceWidth, height: media.rec.sourceHeight))
                         edit.insert(a.part, at: at)
                         print("ADDED \(a.part.name) \(a.part.length)s")

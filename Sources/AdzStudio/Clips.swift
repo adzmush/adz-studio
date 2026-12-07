@@ -26,27 +26,6 @@ struct ClipRange: Equatable {
     func contains(_ t: Double) -> Bool { t >= start - 1e-4 && t < end - 1e-4 }
 }
 
-/// Music, a voice-over or any other sound laid under the video.
-struct SoundClip: Codable, Identifiable, Equatable {
-    var id = UUID()
-    /// A file inside the project folder ("sounds/….m4a").
-    var file: String
-    var name: String
-    /// The moment of the recording it starts at, so it stays with what is on screen.
-    var start: Double
-    /// How much of the beginning of the file is skipped.
-    var offset = 0.0
-    /// How long it plays (seconds of the finished video).
-    var length: Double
-    /// How long the whole file is.
-    var fileLength: Double
-    /// 0…1.5
-    var volume = 1.0
-    var fadeIn = 0.0
-    var fadeOut = 0.0
-    var isVoice = false
-}
-
 extension EditState {
     var clipRanges: [ClipRange] {
         var out: [ClipRange] = []
@@ -146,7 +125,6 @@ extension EditState {
         cuts = cuts.flatMap { c in moved(c.start, c.end).map { CutRange(start: $0.start, end: $0.end) } }
         speeds = speeds.flatMap { s in moved(s.start, s.end).map { SpeedRange(start: $0.start, end: $0.end, speed: s.speed) } }
         splits = splits.map(after)
-        for i in sounds.indices where sounds[i].start > p + 0.01 { sounds[i].start += d }
         duration += d
         trimEnd += d
         if splitting { splits += [p, p + d] } else { addCut(from: p, to: p + d) }
@@ -337,21 +315,6 @@ enum ClipImporter {
         try await Exporter.export(asset: asset, composition: comp, range: CMTimeRange(start: .zero, duration: length), to: out, onSession: onSession)
     }
 
-    /// Copies a sound (or the sound of a video) into a project.
-    static func addSound(_ url: URL, to dir: URL, at start: Double) async throws -> SoundClip {
-        let asset = AVURLAsset(url: url)
-        guard let track = try? await asset.loadTracks(withMediaType: .audio).first else {
-            throw ProjectMedia.Failure(message: "“\(url.lastPathComponent)” has no sound that can be opened. MP3, M4A, WAV and AIFF work.")
-        }
-        let range = try await track.load(.timeRange)
-        guard range.duration.seconds > 0.05 else { throw ProjectMedia.Failure(message: "“\(url.lastPathComponent)” is empty.") }
-        let file = try newFile("sounds", ext: url.pathExtension.lowercased(), dir: dir)
-        try await Task.detached { try FileManager.default.copyItem(at: url, to: file.url) }.value
-        return SoundClip(file: file.name, name: url.deletingPathExtension().lastPathComponent, start: start,
-                         length: range.duration.seconds, fileLength: range.duration.seconds)
-    }
-
-    static func newVoiceFile(dir: URL) throws -> (name: String, url: URL) { try newFile("sounds", ext: "m4a", dir: dir) }
 }
 
 // MARK: - Editor actions
@@ -374,7 +337,7 @@ extension EditorModel {
         return (best * 600).rounded() / 600
     }
 
-    /// Adds dropped or chosen files: videos and recordings go into the clip row, sounds into the sound row.
+    /// Adds dropped or chosen videos and recordings to the clip row.
     func add(files: [URL], at t: Double? = nil) {
         guard !files.isEmpty, clipTask == nil else { return }
         let place = t ?? playhead.time
@@ -385,9 +348,7 @@ extension EditorModel {
             do {
                 for url in files {
                     if Self.isSound(url) {
-                        let sound = try await ClipImporter.addSound(url, to: self.dir, at: place)
-                        self.put(sound)
-                        continue
+                        throw ProjectMedia.Failure(message: "“\(url.lastPathComponent)” is a sound. Only videos and recordings can be added.")
                     }
                     self.clipProgress = 0
                     let timer = Timer.scheduledTimer(withTimeInterval: 0.15, repeats: true) { [weak self] _ in
@@ -412,33 +373,6 @@ extension EditorModel {
 
     func stopAdding() { clipTask?.cancel() }
 
-    func put(_ sound: SoundClip) {
-        beginChange()
-        edit.sounds.append(sound)
-        select(sound: sound.id)
-    }
-
-    func select(sound id: UUID) {
-        selectedPiece = nil
-        selectedZoom = nil
-        selectedBlur = nil
-        selectedCameraPart = nil
-        selectedNote = nil
-        selectedSound = id
-        inspectorTab = .sound
-    }
-
-    func updateSound(_ id: UUID, _ change: (inout SoundClip) -> Void) {
-        guard let i = edit.sounds.firstIndex(where: { $0.id == id }) else { return }
-        change(&edit.sounds[i])
-    }
-
-    func deleteSound(_ id: UUID) {
-        beginChange()
-        edit.sounds.removeAll { $0.id == id }
-        if selectedSound == id { selectedSound = nil }
-    }
-
     func chooseVideo() {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.movie]
@@ -447,52 +381,7 @@ extension EditorModel {
         if panel.runModal() == .OK { add(files: panel.urls) }
     }
 
-    func chooseSound() {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.audio]
-        panel.message = "Choose music or a voice recording"
-        if panel.runModal() == .OK { add(files: panel.urls) }
-    }
 
-    // MARK: Voice-over
-
-    /// Plays the video (silently) from the playhead and records the microphone until it is stopped or ends.
-    func startVoice() {
-        guard voice == nil else { return }
-        Task {
-            guard await AVCaptureDevice.requestAccess(for: .audio) else {
-                addError = "Adz Studio isn't allowed to use the microphone. Allow it in System Settings › Privacy & Security › Microphone, then try again."
-                return
-            }
-            do {
-                let file = try ClipImporter.newVoiceFile(dir: dir)
-                let r = try AVAudioRecorder(url: file.url, settings: [
-                    AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 48_000, AVNumberOfChannelsKey: 1, AVEncoderBitRateKey: 128_000,
-                ])
-                guard r.record() else { throw ProjectMedia.Failure(message: "The microphone couldn't be started.") }
-                if isPlaying { togglePlay() }
-                player.isMuted = true
-                togglePlay()
-                voice = (r, file.name, playhead.time)
-                recordingVoice = true
-            } catch { addError = error.localizedDescription }
-        }
-    }
-
-    func stopVoice() {
-        guard let v = voice else { return }
-        voice = nil
-        let length = v.recorder.currentTime
-        v.recorder.stop()
-        recordingVoice = false
-        player.isMuted = false
-        if isPlaying { togglePlay() }
-        guard length > 0.3 else { v.recorder.deleteRecording(); return }
-        let n = edit.sounds.filter(\.isVoice).count + 1
-        var s = SoundClip(file: v.file, name: "Voice \(n)", start: v.start, length: length, fileLength: length)
-        s.isVoice = true
-        put(s)
-    }
 }
 
 // MARK: - Exporting a project without opening it
@@ -516,7 +405,7 @@ enum ProjectExport {
         let sprites = SceneBuilder.loadSprites(dir: dir, rec: rec)
         let track = CursorTrack(samples: rec.samples, duration: rec.duration, smoothing: edit.style.cursorSmoothing)
         let assembled = try await Exporter.assemble(
-            asset: media.asset, slices: edit.layout, camera: media.camera, sounds: Exporter.placed(edit, dir: dir))
+            asset: media.asset, slices: edit.layout, camera: media.camera)
         let scene = RenderScene(rec: rec, edit: edit, sprites: sprites, track: track, canvas: canvas(edit), timeMap: assembled.map)
         let duration = try await assembled.asset.load(.duration)
         let comp = makeVideoComposition(duration: duration, trackID: assembled.trackID, box: SceneBox(scene), fps: fps,
@@ -528,67 +417,17 @@ enum ProjectExport {
     }
 }
 
-/// Which tracks of an assembled video carry which sound, so volumes can change without rebuilding it.
+/// Which track of an assembled video carries the click sound, so its volume can be set.
 struct AssembledSound {
-    var recording: [CMPersistentTrackID] = []
-    var added: [(id: UUID, track: CMPersistentTrackID, start: Double, length: Double)] = []
     var clicks: (track: CMPersistentTrackID, volume: Double)?
 
     func mix(_ edit: EditState) -> AVAudioMix? {
-        var all: [AVAudioMixInputParameters] = []
-        func params(_ track: CMPersistentTrackID) -> AVMutableAudioMixInputParameters {
-            let p = AVMutableAudioMixInputParameters()
-            p.trackID = track
-            p.audioTimePitchAlgorithm = .spectral
-            return p
-        }
-        func time(_ s: Double) -> CMTime { CMTime(seconds: s, preferredTimescale: 600) }
-        if abs(edit.recordingVolume - 1) > 0.001 {
-            for t in recording {
-                let p = params(t)
-                p.setVolume(Float(edit.recordingVolume), at: .zero)
-                all.append(p)
-            }
-        }
-        for a in added {
-            guard let s = edit.sounds.first(where: { $0.id == a.id }) else { continue }
-            let p = params(a.track), v = Float(s.volume)
-            let fi = min(s.fadeIn, a.length / 2), fo = min(s.fadeOut, a.length / 2)
-            if fi > 0.01 {
-                p.setVolumeRamp(fromStartVolume: 0, toEndVolume: v, timeRange: CMTimeRange(start: time(a.start), end: time(a.start + fi)))
-            } else { p.setVolume(v, at: .zero) }
-            if fo > 0.01 {
-                p.setVolumeRamp(fromStartVolume: v, toEndVolume: 0,
-                                timeRange: CMTimeRange(start: time(a.start + a.length - fo), end: time(a.start + a.length)))
-            }
-            all.append(p)
-        }
-        if let clicks {
-            let p = params(clicks.track)
-            p.setVolume(Float(clicks.volume), at: .zero)
-            all.append(p)
-        }
-        guard !all.isEmpty else { return nil }
+        guard let clicks else { return nil }
+        let p = AVMutableAudioMixInputParameters()
+        p.trackID = clicks.track
+        p.setVolume(Float(clicks.volume), at: .zero)
         let m = AVMutableAudioMix()
-        m.inputParameters = all
+        m.inputParameters = [p]
         return m
-    }
-}
-
-struct PlacedSound {
-    var id: UUID
-    var url: URL
-    /// Position in the finished video.
-    var at: Double
-    var offset: Double
-    var length: Double
-}
-
-extension Exporter {
-    static func placed(_ edit: EditState, dir: URL) -> [PlacedSound] {
-        edit.sounds.map {
-            PlacedSound(id: $0.id, url: dir.appendingPathComponent($0.file), at: edit.outputTime(forSource: $0.start),
-                        offset: $0.offset, length: $0.length)
-        }
     }
 }

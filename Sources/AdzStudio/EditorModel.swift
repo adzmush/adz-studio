@@ -14,7 +14,7 @@ final class PlayheadState: ObservableObject {
     @Published var hoverRow: TimelineRow = .none
 }
 
-enum TimelineRow { case none, clip, zoom, blur, notes, sound, camera }
+enum TimelineRow { case none, clip, zoom, blur, notes, camera }
 
 enum ExportState: Equatable {
     case idle
@@ -45,44 +45,35 @@ final class EditorModel: ObservableObject {
             if let p = selectedPiece, !edit.pieces.contains(p) { selectedPiece = nil }
         }
     }
-    @Published var selectedZoom: UUID? {
-        didSet { if selectedZoom != nil { selectedSound = nil } }
-    }
+    @Published var selectedZoom: UUID?
     /// The blur box being edited (shown with handles on the preview).
     @Published var selectedBlur: UUID? {
-        didSet { if selectedBlur != nil { selectedNote = nil; selectedSound = nil } }
+        didSet { if selectedBlur != nil { selectedNote = nil } }
     }
     /// The camera part being edited (the Camera tab then changes that part only).
     @Published var selectedCameraPart: UUID? {
-        didSet { if selectedCameraPart != nil { selectedNote = nil; selectedSound = nil } }
+        didSet { if selectedCameraPart != nil { selectedNote = nil } }
     }
     /// The text, arrow or box being edited.
     @Published var selectedNote: UUID? {
         didSet {
             if selectedNote != nil {
-                selectedSound = nil
                 if selectedBlur != nil { selectedBlur = nil }
                 if selectedCameraPart != nil { selectedCameraPart = nil }
             }
         }
     }
-    /// The music or voice-over being edited.
-    @Published var selectedSound: UUID?
     /// While a video is being added: how far along (0…1).
     @Published var clipProgress: Double?
     @Published var addError: String?
-    @Published var recordingVoice = false
     var clipTask: Task<Void, Never>?
     var clipSession: AVAssetExportSession?
-    var voice: (recorder: AVAudioRecorder, file: String, start: Double)?
     /// The blur whose movement is being followed right now, and how far along that is (0…1).
     @Published var trackingBlur: UUID?
     @Published var trackingProgress = 0.0
     private var trackingTask: Task<Void, Never>?
     /// The clip piece that is selected in the timeline.
-    @Published var selectedPiece: ClipPiece? {
-        didSet { if selectedPiece != nil { selectedSound = nil } }
-    }
+    @Published var selectedPiece: ClipPiece?
     @Published var canUndo = false
     @Published var canRedo = false
     @Published var showShortcuts = false
@@ -221,7 +212,6 @@ final class EditorModel: ObservableObject {
         pressMonitor = nil
         if let quitObserver { NotificationCenter.default.removeObserver(quitObserver) }
         quitObserver = nil
-        stopVoice()
         stopAdding()
         player.pause()
         if let timeObserver { player.removeTimeObserver(timeObserver) }
@@ -263,9 +253,7 @@ final class EditorModel: ObservableObject {
     }
 
     private static func layoutKey(_ e: EditState) -> String {
-        let slices = e.layout.map { "\($0.piece.start)-\($0.piece.end)@\($0.piece.speed)" }
-        let sounds = e.sounds.map { "\($0.id)\($0.start)/\($0.offset)/\($0.length)" }
-        return (slices + sounds).joined(separator: "|")
+        e.layout.map { "\($0.piece.start)-\($0.piece.end)@\($0.piece.speed)" }.joined(separator: "|")
     }
 
     private func refreshNow() {
@@ -287,10 +275,9 @@ final class EditorModel: ObservableObject {
         let build = previewBuildID
         let key = Self.layoutKey(edit)
         let slices = edit.layout
-        let sounds = Exporter.placed(edit, dir: dir)
         let wasPlaying = player.rate != 0
         Task {
-            guard let assembled = try? await Exporter.assemble(asset: asset, slices: slices, camera: self.cameraAsset, sounds: sounds),
+            guard let assembled = try? await Exporter.assemble(asset: asset, slices: slices, camera: self.cameraAsset),
                   let duration = try? await assembled.asset.load(.duration),
                   build == self.previewBuildID else { return }
             self.previewKey = key
@@ -333,7 +320,6 @@ final class EditorModel: ObservableObject {
         startingPlayback = false
         player.pause()
         isPlaying = false
-        if voice != nil { stopVoice() }
     }
 
 
@@ -362,7 +348,6 @@ final class EditorModel: ObservableObject {
 
     /// Moves the playhead (the committed position).
     func seek(to t: Double) {
-        if voice != nil { stopVoice() }
         let clamped = min(max(t, 0), rec.duration)
         playhead.time = clamped
         show(clamped)
@@ -758,12 +743,9 @@ final class EditorModel: ObservableObject {
             selectedBlur = nil
             selectedCameraPart = nil
             selectedNote = nil
-            selectedSound = nil
             return true
         case deleteKey, forwardDelete:
-            if let s = selectedSound {
-                deleteSound(s)
-            } else if let n = selectedNote {
+            if let n = selectedNote {
                 deleteNote(n)
             } else if let c = selectedCameraPart {
                 deleteCameraPart(c)
@@ -1427,7 +1409,6 @@ final class EditorModel: ObservableObject {
             ? track
             : CursorTrack(samples: rec.samples, duration: rec.duration, smoothing: style.cursorSmoothing)
         let rec = rec, sprites = sprites, asset = asset, camera = cameraAsset
-        let sounds = Exporter.placed(snapshot, dir: dir)
 
         exportID += 1
         let id = exportID
@@ -1447,7 +1428,7 @@ final class EditorModel: ObservableObject {
                 let assembled = try await Exporter.assemble(
                     asset: asset, slices: slices, clickTimes: clickTimes,
                     clickSound: ClickSounds.url(for: style.clickSound), clickVolume: style.clickVolume,
-                    camera: camera, sounds: sounds)
+                    camera: camera)
                 try Task.checkCancellation()
                 let scene = RenderScene(
                     rec: rec, edit: snapshot, sprites: sprites, track: exportTrack, canvas: canvas, timeMap: assembled.map)

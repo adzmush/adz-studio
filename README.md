@@ -9,7 +9,7 @@ A screen recorder and editor for Mac. Record your screen, and Adz Studio adds sm
 - Cuts, trims, crops and speeds up, and removes pauses in one click
 - Adds text, arrows, boxes and captions
 - Blurs private information, and can follow it as the page moves
-- Adds other videos and recordings, music and voice-overs
+- Adds other videos and recordings
 - Exports MP4
 
 ## Install

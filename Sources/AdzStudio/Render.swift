@@ -900,7 +900,7 @@ enum Exporter {
     /// Joins the kept stretches of the recording into one continuous asset.
     static func assemble(
         asset: AVAsset, slices: [SliceLayout], clickTimes: [Double] = [], clickSound: URL? = nil, clickVolume: Double = 1,
-        camera: AVAsset? = nil, sounds: [PlacedSound] = []
+        camera: AVAsset? = nil
     ) async throws -> (asset: AVAsset, trackID: CMPersistentTrackID, map: [TimeMapEntry], sound: AssembledSound, cameraTrackID: CMPersistentTrackID?) {
         func fail(_ message: String) -> NSError {
             NSError(domain: "AdzStudio", code: 4, userInfo: [NSLocalizedDescriptionKey: message])
@@ -951,21 +951,7 @@ enum Exporter {
         }
         guard !map.isEmpty else { throw fail("Nothing is left to export — every piece has been removed.") }
 
-        var sound = AssembledSound(recording: aTracks.compactMap { $0?.trackID })
-        // Music and voice-overs: each on its own track, never longer than the video.
-        for s in sounds {
-            let asset = AVURLAsset(url: s.url)
-            guard let source = try? await asset.loadTracks(withMediaType: .audio).first,
-                  let whole = try? await source.load(.timeRange) else { continue }
-            let at = CMTime(seconds: s.at, preferredTimescale: 600)
-            let from = whole.start + CMTime(seconds: s.offset, preferredTimescale: 600)
-            let length = CMTimeMinimum(CMTime(seconds: s.length, preferredTimescale: 600), CMTimeMinimum(cursor - at, whole.end - from))
-            guard length.seconds > 0.02,
-                  let track = comp.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) else { continue }
-            try track.insertTimeRange(CMTimeRange(start: from, duration: length), of: source, at: at)
-            sound.added.append((s.id, track.trackID, at.seconds, length.seconds))
-        }
-
+        var sound = AssembledSound()
         // Click sounds: one short sample placed at every click, on its own audio track.
         if let clickSound, !clickTimes.isEmpty {
             let sample = AVURLAsset(url: clickSound)

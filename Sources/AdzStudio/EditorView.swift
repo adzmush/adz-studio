@@ -35,7 +35,7 @@ struct EditorView: View {
                 .padding(.bottom, 10)
                 .background(Theme.bg)
         }
-        // Videos, recordings and sounds can be dropped anywhere; they go in at the playhead.
+        // Videos and recordings can be dropped anywhere; they go in at the playhead.
         .dropDestination(for: URL.self) { urls, _ in
             model.add(files: urls)
             return true
@@ -205,11 +205,6 @@ struct EditorView: View {
                     .popover(isPresented: $showAddClip, arrowEdge: .bottom) {
                         AddClipList(model: model, isPresented: $showAddClip)
                     }
-                headerButton("Add music or voice", "music.note") {
-                    model.selectedPiece = nil
-                    model.selectedZoom = nil
-                    model.inspectorTab = .sound
-                }
                 if let p = model.clipProgress {
                     ProgressView(value: min(max(p, 0), 1)).progressViewStyle(.linear).tint(Theme.accent).frame(width: 120)
                     Text("Adding clip… \(Int(p * 100))%").font(.system(size: 12)).foregroundStyle(Theme.dim).fixedSize()
@@ -882,7 +877,7 @@ struct InspectorView: View {
     // MARK: - Tabs
 
     enum Tab: String, CaseIterable, Identifiable {
-        case general, crop, cursor, zoom, blur, notes, captions, sound, camera, animations
+        case general, crop, cursor, zoom, blur, notes, captions, camera, animations
         var id: String { rawValue }
         var icon: String {
             switch self {
@@ -893,7 +888,6 @@ struct InspectorView: View {
             case .blur: return "eye.slash"
             case .notes: return "textformat"
             case .captions: return "captions.bubble"
-            case .sound: return "music.note"
             case .camera: return "person.crop.circle"
             case .animations: return "point.topleft.down.to.point.bottomright.curvepath"
             }
@@ -907,7 +901,6 @@ struct InspectorView: View {
             case .blur: return "Blur private info"
             case .notes: return "Text & arrows"
             case .captions: return "Captions & keys"
-            case .sound: return "Music & voice"
             case .camera: return "Camera"
             case .animations: return "Animations"
             }
@@ -967,7 +960,6 @@ struct InspectorView: View {
         case .blur: blurPanel
         case .notes: notesPanel
         case .captions: captionsPanel
-        case .sound: soundPanel
         case .camera: cameraPanel
         case .animations: animationsPanel
         }
@@ -1354,55 +1346,6 @@ struct InspectorView: View {
     }
 
     // MARK: - Blur
-
-    private var soundPanel: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            section("Music & voice") {
-                note("Added at the playhead. Drag a sound on the timeline to move it, or its edges to shorten it.")
-                Button { model.chooseSound() } label: {
-                    Label("Add music or a voice file…", systemImage: "music.note").frame(maxWidth: .infinity)
-                }
-                Button { model.recordingVoice ? model.stopVoice() : model.startVoice() } label: {
-                    Label(model.recordingVoice ? "Stop recording" : "Record my voice", systemImage: model.recordingVoice ? "stop.circle.fill" : "mic.fill")
-                        .foregroundStyle(model.recordingVoice ? Color(hex: 0xFF4D6D) : Color.white)
-                        .frame(maxWidth: .infinity)
-                }
-                note(model.recordingVoice ? "Recording… speak while the video plays (its sound is off)." : "Plays the video from the playhead while you talk over it.")
-            }
-            section("Video's own sound") {
-                SliderRow(title: "Volume", value: $model.edit.recordingVolume, range: 0...1, reset: 1) { "\(Int(($0 * 100).rounded()))%" }
-            }
-            ForEach(model.edit.sounds) { s in soundCard(s) }
-        }
-        .padding(14)
-    }
-
-    private func soundCard(_ s: SoundClip) -> some View {
-        let id = s.id
-        func value(_ key: WritableKeyPath<SoundClip, Double>) -> Binding<Double> {
-            Binding(get: { s[keyPath: key] }, set: { v in model.updateSound(id) { $0[keyPath: key] = v } })
-        }
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Label(s.name, systemImage: s.isVoice ? "mic.fill" : "music.note")
-                    .font(.system(size: 12, weight: .semibold)).lineLimit(1)
-                Spacer()
-                Text(formatTime(s.length)).font(.system(size: 11).monospacedDigit()).foregroundStyle(Theme.dim)
-            }
-            SliderRow(title: "Volume", value: value(\.volume), range: 0...1, reset: 1) { "\(Int(($0 * 100).rounded()))%" }
-            SliderRow(title: "Fade in", value: value(\.fadeIn), range: 0...5, reset: 0) { String(format: "%.1f s", $0) }
-            SliderRow(title: "Fade out", value: value(\.fadeOut), range: 0...5, reset: 0) { String(format: "%.1f s", $0) }
-            Button(role: .destructive) { model.deleteSound(id) } label: {
-                Label("Remove", systemImage: "trash").frame(maxWidth: .infinity)
-            }
-        }
-        .padding(14)
-        .background(RoundedRectangle(cornerRadius: 14).fill(Color.white.opacity(0.03)))
-        .overlay(RoundedRectangle(cornerRadius: 14)
-            .strokeBorder(model.selectedSound == id ? Theme.accent : Color.white.opacity(0.06), lineWidth: model.selectedSound == id ? 1.5 : 1))
-        .contentShape(Rectangle())
-        .onTapGesture { model.select(sound: id) }
-    }
 
     private var cropPanel: some View {
         VStack(alignment: .leading, spacing: 14) {

@@ -369,10 +369,6 @@ struct EditState: Codable, Equatable {
     var captions: [CaptionLine] = []
     /// Added videos and the pieces of the recording around them; empty = just the recording.
     var parts: [MediaPart] = []
-    /// Music and voice-overs.
-    var sounds: [SoundClip] = []
-    /// How loud the video's own sound is (0…1).
-    var recordingVolume = 1.0
     /// 2 = the canvas follows the recording's shape unless a shape was picked on purpose.
     var layoutVersion = 2
 
@@ -401,8 +397,6 @@ struct EditState: Codable, Equatable {
         notes = try c.decodeIfPresent([Note].self, forKey: .notes) ?? []
         captions = try c.decodeIfPresent([CaptionLine].self, forKey: .captions) ?? []
         parts = try c.decodeIfPresent([MediaPart].self, forKey: .parts) ?? []
-        sounds = try c.decodeIfPresent([SoundClip].self, forKey: .sounds) ?? []
-        recordingVolume = try c.decodeIfPresent(Double.self, forKey: .recordingVolume) ?? 1
         layoutVersion = try c.decodeIfPresent(Int.self, forKey: .layoutVersion) ?? 1
         if layoutVersion < 2 {
             // Earlier versions defaulted to 16:9, which left bars beside the recording at zero padding.
